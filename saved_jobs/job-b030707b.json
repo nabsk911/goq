@@ -1,0 +1,13 @@
+{
+  "job_id": "job-b030707b",
+  "job_type": "SleepyJob",
+  "job_data": {
+    "Duration": 6000000000
+  },
+  "retry_count": 1,
+  "max_retries": 0,
+  "status": "FAILED",
+  "metadata": null,
+  "last_error": "context canceled",
+  "Timeout": 0
+}
