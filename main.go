@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/nabsk911/goq/job"
 	"github.com/nabsk911/goq/persister"
@@ -15,9 +16,6 @@ import (
 
 func main() {
 	start := time.Now()
-
-
-
 
 	buffer, workers := 10, 3
 
