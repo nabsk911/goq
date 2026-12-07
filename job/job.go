@@ -21,6 +21,7 @@ const (
 	StatusRunning JobStatus = "RUNNING"
 	StatusFailed  JobStatus = "FAILED"
 	StatusSuccess JobStatus = "SUCCESS"
+	StatusDead    JobStatus = "DEAD"
 )
 
 type JobMetadata struct {
@@ -143,31 +144,33 @@ func (t *TrackedJob) ExecuteWithRetry(ctx context.Context) {
 	for attempt := 1; attempt <= 1+t.MaxRetries; attempt++ {
 		attemptTimeout := t.Timeout
 		if attemptTimeout == 0 {
-			attemptTimeout = 5 * time.Second // default fallback
+			attemptTimeout = 5 * time.Second
 		}
-
 		attemptCtx, cancel := context.WithTimeout(ctx, attemptTimeout)
 		err := t.Job.Execute(attemptCtx)
 		cancel()
 
-		if err != nil {
-			t.UpdateStatus(StatusFailed, attempt, err)
-
-			// Check if context was cancelled/timed out or job returned error
-			select {
-			case <-ctx.Done():
-				// Queue context was cancelled, stop retrying
-				return
-			default:
-			}
-
-			if attempt <= t.MaxRetries {
-				delay := t.Backoff.NextDelay(attempt)
-				time.Sleep(delay) // backoff delay
-				continue
-			}
-		} else {
+		if err == nil {
 			t.UpdateStatus(StatusSuccess, attempt, nil)
+			return
+		}
+
+		// Queue is shutting down: leave it FAILED so it's retried next startup
+		if ctx.Err() != nil {
+			t.UpdateStatus(StatusFailed, attempt, err)
+			return
+		}
+
+		if attempt > t.MaxRetries {
+			t.UpdateStatus(StatusDead, attempt, err)
+			return
+		}
+
+		t.UpdateStatus(StatusFailed, attempt, err)
+
+		select {
+		case <-time.After(t.Backoff.NextDelay(attempt)):
+		case <-ctx.Done():
 			return
 		}
 	}
