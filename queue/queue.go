@@ -33,15 +33,28 @@ func NewJobQueue(ctx context.Context, buffer int, workers int, persister job.Job
 			// This loop runs until the context is done or the job channel is closed
 			for {
 				select {
-				// If the context is done, the queue is shutting down
+				// Queue is shutting down
 				case <-ctx.Done():
 					fmt.Printf("Worker %d shutting down: %v\n", workerID, ctx.Err())
-					return
-				// If the job channel is closed, the worker exits
+
+					for {
+						select {
+						case <-q.jobs:
+							q.wg.Done()
+						default:
+							return
+						}
+					}
+
 				case tJob, ok := <-q.jobs:
 					if !ok {
 						fmt.Printf("Job channel closed. Worker %d exiting\n", workerID)
 						return
+					}
+
+					if ctx.Err() != nil {
+						q.wg.Done()
+						continue
 					}
 
 					fmt.Printf("Worker %d picked a job\n", workerID)
